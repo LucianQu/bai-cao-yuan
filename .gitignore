@@ -1,0 +1,26 @@
+# 备份与历史版本
+index.*备份.html
+index.英语塔防升级开发版.html
+
+# 调试截图
+sim_*.png
+v2_*.png
+v3_*.png
+v4_*.png
+v5_*.png
+v6_*.png
+latest_*.png
+crop_*.png
+
+# 美术中间产物
+art/raw_*.png
+art/src*.png
+art/sprites.js
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 旧版美术截图（已被 screenshots/ 取代）
+final_*.png
+shot_*.png
