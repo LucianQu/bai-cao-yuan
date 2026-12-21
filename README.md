@@ -6,7 +6,7 @@
 
 整个游戏就是一个 `index.html`（约 6.6 MB，所有美术都 base64 内联），不需要联网、不需要构建、没有外部请求。
 
-![战斗画面](screenshots/battle.png)
+![无尽模式：满场植物正在硬扛第 6 波](screenshots/hero.png)
 
 > **版权说明**：这是个人练习性质的同人复刻，玩法与美术风格参照《植物大战僵尸》，相关角色、名称、形象的版权归 PopCap Games / EA 所有。仓库仅供学习交流，**请勿商用**，也不要拿去发布到应用商店。
 
@@ -70,6 +70,8 @@ python -m http.server 8000
 
 **割草机**：每条路末端各有一台，僵尸突破到院门时自动启动、清掉整路，**每路仅一次**，用完就真的会被攻破。
 所以真正的失败往往不是"没打死"，而是"把割草机当常规防御用掉了"。
+
+![经典局面对照：左侧豌豆 + 寒冰叠输出，中段向日葵铺经济，右侧坚果墙加地刺顶前排](screenshots/battle.png)
 
 ---
 
@@ -162,7 +164,8 @@ python -m http.server 8000
 bai-cao-yuan/
 ├── index.html                  # 游戏本体，6.6 MB，含全部 base64 美术
 ├── README.md
-├── screenshots/                # README 用截图（1280×720）
+├── screenshots/                # README 用截图
+│   ├── hero.png                # 首图：无尽模式第 6 波（1600×886）
 │   ├── menu.png                # 主界面 + 词库选择
 │   ├── battle.png              # 第 1 关战斗
 │   ├── night.png               # 第 3 关夜色
