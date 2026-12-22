@@ -83,7 +83,10 @@ var ZOMBIES = {
   jixing:  { key:'jixing',  name:'疾行尸', hp:170,  spd:50, dps:22, scale:0.94 },
   tiejia:  { key:'tiejia',  name:'铁甲尸', hp:700,  spd:19, dps:32, scale:1.06, armor:0.5 },
   chenggg: { key:'chenggg', name:'撑杆尸', hp:300,  spd:36, dps:24, scale:1.00, pole:true },
-  shiwang: { key:'shiwang', name:'尸王',   hp:3600, spd:13, dps:52, scale:1.55, boss:true }
+  shiwang: { key:'shiwang', name:'尸王', hp:3600, spd:13, dps:52, scale:1.55, boss:true },
+  rage: { key:'rage', name:'冲刺僵尸', hp:310, spd:35, dps:30, scale:1.0, rage:true },
+  iceguard: { key:'iceguard', name:'抗冰僵尸', hp:620, spd:23, dps:30, scale:1.05, iceResist:true },
+  balloon: { key:'balloon', name:'气球僵尸', hp:260, spd:38, dps:24, scale:1.0, flying:true }
 };
 
 /* 关卡：波数 / 敌人池 / 起始阳光 / 天空阳光间隔 */
@@ -258,9 +261,21 @@ function drawSetup(c){
 function setupClick(p){if(p.x>=260&&p.x<=440&&p.y>=164&&p.y<=198){MODE.study=!MODE.study;return;}if(p.x>=840&&p.x<=1025&&p.y>=164&&p.y<=198){MODE.autoSun=!MODE.autoSun;return;}for(var li=0;li<3;li++){var lx=460+li*122;if(p.x>=lx&&p.x<=lx+112&&p.y>=164&&p.y<=198){if(!MODE.learning[li]||MODE.learning.filter(Boolean).length>1)MODE.learning[li]=!MODE.learning[li];return;}}for(var i=0;i<ALL_CARDS.length;i++){var r=setupRect(i),k=ALL_CARDS[i];if(p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h){var n=MODE.selection.indexOf(k);if(n>=0)MODE.selection.splice(n,1);else if(MODE.selection.length<10)MODE.selection.push(k);return;}}
  if(p.x>=500&&p.x<=780&&p.y>=545&&p.y<=600&&MODE.selection.length>0&&(!MODE.water||MODE.selection.indexOf('lily')>=0)){CARD_ORDER=MODE.selection.slice();resetLevel(0);}}
 function queueEndlessWave(){
- MODE.wave++;var n=Math.min(12,1+Math.floor(MODE.wave*.8));var start=S.t+8;
- S.events=[];S.evIdx=0;for(var i=0;i<n;i++){var type=MODE.wave>=4 && i%5===0?'tiejia':MODE.wave>=3&&i%4===0?'jixing':'youhun';S.events.push({t:start+i*1.9,row:Math.floor(Math.random()*ROWS),type:type});}
- S.totalSpawn=S.events.length;if(MODE.wave>1&&MODE.wave%5===1){S.sun+=100;MODE.rewardUntil=S.t+5;}
+ MODE.wave++;
+ var wave=MODE.wave,n=Math.min(36,2+Math.floor((wave-1)*1.3));
+ var pool=['youhun'];
+ if(wave>=3)pool.push('jixing');if(wave>=4)pool.push('chenggg');
+ if(wave>=5)pool.push('tiejia');if(wave>=7)pool.push('rage');
+ if(wave>=9)pool.push('iceguard');if(wave>=12)pool.push('balloon');
+ var hpMult=Math.min(3.5,1+(wave-1)*.055),dpsMult=Math.min(2,1+(wave-1)*.025),speedMult=Math.min(1.4,1+(wave-1)*.01);
+ var start=S.t+(wave===1?20:8),gap=Math.max(.8,1.9-wave*.025),offset=Math.floor(Math.random()*pool.length);
+ S.events=[];S.evIdx=0;
+ for(var i=0;i<n;i++){
+   var type=wave%10===0&&i===n-1?'shiwang':pool[(i+offset)%pool.length];
+   S.events.push({t:start+i*gap,row:Math.floor(Math.random()*ROWS),type:type,hpMult:hpMult,dpsMult:dpsMult,speedMult:speedMult});
+ }
+ S.totalSpawn=S.events.length;
+ if(wave>1&&wave%5===1){S.sun+=100;MODE.rewardUntil=S.t+5;}
 }
 function drawWater(c){if(!MODE.water)return;c.save();for(var row=0;row<ROWS;row++){if(!waterRow(row))continue;var y=BY+row*CH;var g=c.createLinearGradient(0,y,0,y+CH);g.addColorStop(0,'rgba(40,147,190,.88)');g.addColorStop(1,'rgba(36,108,164,.92)');c.fillStyle=g;c.fillRect(BX,y,COLS*CW,CH);c.strokeStyle='rgba(204,242,255,.23)';c.lineWidth=2;for(var x=BX+20;x<LAWN_X1;x+=80){c.beginPath();c.arc(x,y+35+Math.sin(S.t+x)*5,15,0.2,2.6);c.stroke();}}c.restore();}
 
@@ -323,12 +338,13 @@ function buildWaves(li){
 function spawnZombie(type, row, opts){
   var d = ZOMBIES[type];
   opts = opts || {};
-  var hp = d.hp * (opts.weak ? 0.55 : 1);
+  var hp = d.hp * (opts.weak ? 0.55 : 1) * (opts.hpMult || 1);
   S.zombies.push({
     type:type, row:row,
     x: LAWN_X1 + rnd(40,110),
     hp:hp, maxHp:hp,
-    spd: d.spd, dps: d.dps, scale: d.scale||1,
+    spd: d.spd*(opts.speedMult||1), dps: d.dps*(opts.dpsMult||1), scale: d.scale||1,
+    rage:!!d.rage, iceResist:!!d.iceResist, flying:!!d.flying,
     armor: d.armor||0, pole: !!d.pole, boss: !!d.boss,
     poleUsed:false, eating:null, slow:0, hurt:0, walk:rnd(0,6.28),
     jumpT:0, summonT: 6, dead:false, flash:0
@@ -429,6 +445,7 @@ function update(dt){
 
   // 出怪
   while(S.evIdx < S.events.length && S.events[S.evIdx].t <= S.t){
+    if(S.zombies.filter(function(z){return !z.dead;}).length>=40) break;
     var ev = S.events[S.evIdx++];
     spawnZombie(ev.type, ev.row, ev);
   }
@@ -470,7 +487,7 @@ function update(dt){
         }else p.fireT=.2;
       }
     } else if(d.kind === 'spike'){
-      p.fireT-=dt;if(p.fireT<=0){p.fireT=d.period;for(var sz=0;sz<S.zombies.length;sz++){var hitZ=S.zombies[sz];if(!hitZ.dead&&hitZ.row===p.row&&Math.abs(hitZ.x-p.x)<38)hurtZombie(hitZ,d.dmg,false);}}
+      p.fireT-=dt;if(p.fireT<=0){p.fireT=d.period;for(var sz=0;sz<S.zombies.length;sz++){var hitZ=S.zombies[sz];if(!hitZ.dead&&!hitZ.flying&&hitZ.row===p.row&&Math.abs(hitZ.x-p.x)<38)hurtZombie(hitZ,d.dmg,false);}}
     } else if(d.kind === 'producer'){
       p.fireT -= dt;
       if(p.fireT <= 0){
@@ -577,7 +594,7 @@ function update(dt){
       damagePlant(front.p, z.dps*dt);
     } else {
       z.eating = null;
-      var sp = z.spd * (z.slow > 0 ? 0.45 : 1);
+      var sp = z.spd * (z.slow > 0 ? (z.iceResist ? 0.8 : 0.45) : 1) * (z.rage && z.x < BX+CW*4.5 ? 1.5 : 1);
       z.x -= sp*dt;
     }
 
@@ -586,7 +603,7 @@ function update(dt){
       z.summonT -= dt;
       if(z.summonT <= 0){
         z.summonT = 12;
-        spawnZombie('youhun', clamp(z.row + (Math.random()<0.5?-1:1),0,ROWS-1), {});
+        if(S.zombies.filter(function(active){return !active.dead;}).length<40) spawnZombie('youhun', clamp(z.row + (Math.random()<0.5?-1:1),0,ROWS-1), {});
       }
     }
 
@@ -2148,6 +2165,14 @@ function drawZombieWalk(c,z,h){
   c.fillStyle='#a5adb0'; c.strokeStyle='#515b5a'; c.lineWidth=2;
   c.beginPath(); c.moveTo(hx-w*.21,hy-h*.03); c.lineTo(hx+w*.21,hy-h*.03); c.lineTo(hx+w*.17,hy+h*.15); c.lineTo(hx-w*.17,hy+h*.15); c.closePath(); c.fill(); c.stroke();
   c.strokeStyle='#e0e3db'; c.beginPath();c.moveTo(hx-w*.18,hy);c.lineTo(hx+w*.18,hy);c.stroke();
+ } else if(z.type==='rage'){
+  c.fillStyle='#d93a32';c.strokeStyle='#7b231b';c.lineWidth=2;c.fillRect(hx-w*.22,hy+h*.09,w*.44,h*.055);c.strokeRect(hx-w*.22,hy+h*.09,w*.44,h*.055);c.beginPath();c.moveTo(hx+w*.20,hy+h*.11);c.lineTo(hx+w*.36,hy+h*.04);c.lineTo(hx+w*.30,hy+h*.16);c.fill();
+ } else if(z.type==='iceguard'){
+  c.fillStyle='#81cce7';c.strokeStyle='#367895';c.lineWidth=2;c.beginPath();c.moveTo(hx-w*.23,hy+h*.13);c.lineTo(hx-w*.15,hy-h*.06);c.lineTo(hx,hy+h*.01);c.lineTo(hx+w*.14,hy-h*.06);c.lineTo(hx+w*.23,hy+h*.13);c.closePath();c.fill();c.stroke();
+ } else if(z.type==='balloon'){
+  c.strokeStyle='#594738';c.lineWidth=1.5;c.beginPath();c.moveTo(hx,hy+h*.08);c.lineTo(hx+w*.16,hy-h*.19);c.stroke();c.fillStyle='#e85b55';c.strokeStyle='#983b38';c.beginPath();c.ellipse(hx+w*.16,hy-h*.27,w*.14,h*.11,0,0,6.2832);c.fill();c.stroke();
+ } else if(z.type==='shiwang'){
+  c.fillStyle='#dfb943';c.strokeStyle='#70531d';c.lineWidth=2;c.beginPath();c.moveTo(hx-w*.25,hy+h*.12);c.lineTo(hx-w*.23,hy-h*.04);c.lineTo(hx-w*.10,hy+h*.02);c.lineTo(hx,hy-h*.09);c.lineTo(hx+w*.11,hy+h*.02);c.lineTo(hx+w*.24,hy-h*.04);c.lineTo(hx+w*.25,hy+h*.12);c.closePath();c.fill();c.stroke();
  } else if(z.type==='chenggg' && !z.poleUsed){
   c.strokeStyle='#e8d8a7'; c.lineWidth=3; c.beginPath(); c.moveTo(-w*.55,-h*.45);c.lineTo(w*.55,-h*.55);c.stroke();
  }
