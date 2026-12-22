@@ -274,13 +274,13 @@ function setupClick(p){for(var ti=0;ti<TOOL_DATA.length;ti++){var tr=toolSetupRe
 function queueEndlessWave(){
  MODE.wave++;
  // 单波数量随波数持续增长，极高波数设置安全上限以避免无限分配内存。
- var wave=MODE.wave,n=Math.min(10000,2+Math.floor((wave-1)*1.3));
+ var wave=MODE.wave,n=Math.min(10000,3+2*(wave-1));
  var pool=['youhun'];
  if(wave>=3)pool.push('jixing');if(wave>=4)pool.push('chenggg');
  if(wave>=5)pool.push('tiejia');if(wave>=7)pool.push('rage');
  if(wave>=9)pool.push('iceguard');if(wave>=12)pool.push('balloon');if(wave>=18)pool.push('summoner');
- var hpMult=Math.min(3.5,1+(wave-1)*.055),dpsMult=Math.min(2,1+(wave-1)*.025),speedMult=Math.min(1.4,1+(wave-1)*.01);
- var start=S.t+(wave===1?20:8),gap=Math.max(.8,1.9-wave*.025),offset=Math.floor(Math.random()*pool.length);
+ var hpMult=Math.min(4.5,1+(wave-1)*.085),dpsMult=Math.min(2.5,1+(wave-1)*.04),speedMult=Math.min(1.5,1+(wave-1)*.015);
+ var start=S.t+(wave===1?20:1.5),gap=Math.max(.45,1.35-wave*.03),offset=Math.floor(Math.random()*pool.length);
  S.events=[];S.evIdx=0;
  for(var i=0;i<n;i++){
    var type=pool[(i+offset)%pool.length];
@@ -288,7 +288,7 @@ function queueEndlessWave(){
    if(wave%10===0&&i===n-1)type=wave>=30?'rageking':wave>=20?'shieldboss':'shiwang';
    S.events.push({t:start+i*gap,row:Math.floor(Math.random()*ROWS),type:type,hpMult:hpMult,dpsMult:dpsMult,speedMult:speedMult});
  }
- S.totalSpawn=S.events.length;
+ S.totalSpawn=S.events.length;MODE.nextWaveAt=S.events[S.events.length-1].t+1.5;
  if(wave>1&&wave%5===1){S.sun+=100;MODE.rewardUntil=S.t+5;}
 }
 function drawWater(c){if(!MODE.water)return;c.save();for(var row=0;row<ROWS;row++){if(!waterRow(row))continue;var y=BY+row*CH;var g=c.createLinearGradient(0,y,0,y+CH);g.addColorStop(0,'rgba(40,147,190,.88)');g.addColorStop(1,'rgba(36,108,164,.92)');c.fillStyle=g;c.fillRect(BX,y,COLS*CW,CH);c.strokeStyle='rgba(204,242,255,.23)';c.lineWidth=2;for(var x=BX+20;x<LAWN_X1;x+=80){c.beginPath();c.arc(x,y+35+Math.sin(S.t+x)*5,15,0.2,2.6);c.stroke();}}c.restore();}
@@ -362,7 +362,7 @@ function spawnZombie(type, row, opts){
     rage:!!d.rage, iceResist:!!d.iceResist, flying:!!d.flying, summoner:!!d.summoner,
     armor: d.armor||0, pole: !!d.pole, boss: !!d.boss,
     poleUsed:false, eating:null, slow:0, hurt:0, walk:rnd(0,6.28),
-    jumpT:0, summonT: 6, dead:false, flash:0
+    jumpT:0, summonT: 6, smashT:5, dead:false, flash:0
   });
 }
 
@@ -633,6 +633,7 @@ function update(dt){
     if(front && z.jumpT <= 0){
       z.eating = front.p;
       damagePlant(front.p, z.dps*dt);
+      if(z.boss){z.smashT-=dt;if(z.smashT<=0){z.smashT=6;damagePlant(front.p,250+Math.min(20,MODE.wave)*20);emitFx({kind:'boom',x:front.p.x,y:front.p.y,t:0,dur:.65,r:48,color:'#df9b80'});}}
     } else {
       z.eating = null;
       var sp = z.spd * (z.slow > 0 ? (z.iceResist ? 0.8 : 0.45) : 1) * (z.rage && z.x < BX+CW*4.5 ? 1.5 : 1);
@@ -643,7 +644,7 @@ function update(dt){
     if(z.type==='shiwang'||z.summoner){
       z.summonT -= dt;
       if(z.summonT <= 0){
-        z.summonT = z.summoner?9:12;
+        z.summonT = z.summoner?8:7;
         if(S.zombies.filter(function(active){return !active.dead;}).length<40) spawnZombie(z.summoner?'jixing':'youhun', clamp(z.row + (Math.random()<0.5?-1:1),0,ROWS-1), {});
       }
     }
@@ -695,7 +696,7 @@ function update(dt){
 
   // 胜利判定
   if(S.scene === 'play'){
-    if(MODE.endless && S.evIdx >= S.events.length && S.zombies.length === 0){queueEndlessWave();}
+    if(MODE.endless && S.evIdx >= S.events.length && S.t >= MODE.nextWaveAt){queueEndlessWave();}
     if(!MODE.endless && S.evIdx >= S.events.length && S.zombies.length === 0){
       S.winT += dt;
       if(S.winT > 1.6){
@@ -1762,28 +1763,18 @@ function render(){
   for(var j=0;j<zs.length;j++) drawZombie(ctx, zs[j], S.t);
 
   drawShots(ctx);
-  // 激光使用外层光晕、彩色能量带、流动光点和命中闪光；仅渲染，不改变伤害。
+  // 波段激光：低亮度引导线和持续向前移动的彩色能量段。
   ctx.save();ctx.lineCap='round';
   S.plants.forEach(function(plant){
     var z=plant.laserTarget;
     if(plant.type!=='laserflower'||plant.dead||!z||z.dead||S.zombies.indexOf(z)<0)return;
-    ctx.save();
-    var x=plant.x+22,y=plant.y-46,ex=z.x,ey=cellCY(z.row)-46,dx=ex-x,dy=ey-y;
-    var pulse=0.86+0.08*Math.sin(S.t*3+plant.seed),gradient=ctx.createLinearGradient(x,y,ex,ey);
-    gradient.addColorStop(0,'rgba(210,109,255,.72)');gradient.addColorStop(.5,'rgba(116,233,255,.86)');gradient.addColorStop(1,'rgba(255,178,247,.76)');
-    ctx.strokeStyle='rgba(121,59,238,.18)';ctx.lineWidth=25*pulse;
-    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(ex,ey);ctx.stroke();
-    ctx.strokeStyle=gradient;ctx.lineWidth=11*pulse;ctx.stroke();
-    ctx.strokeStyle='rgba(226,244,255,.72)';ctx.lineWidth=3;ctx.stroke();
-    ctx.strokeStyle='rgba(198,148,255,.82)';ctx.lineWidth=2;
-    for(var strand=0;strand<2;strand++){
-      var sign=strand?1:-1;ctx.beginPath();ctx.moveTo(x,y);
-      for(var step=1;step<=12;step++){var u=step/12,envelope=Math.sin(Math.PI*u);ctx.lineTo(x+dx*u,y+dy*u+sign*envelope*(4+3*Math.sin(u*18-S.t*3)));}
-      ctx.stroke();
-    }
-    for(var spark=0;spark<3;spark++){var t=(S.t*1.5+spark/3+plant.seed*.03)%1;ctx.fillStyle='rgba(221,240,255,.60)';ctx.beginPath();ctx.arc(x+dx*t,y+dy*t,2.5+1.5*pulse,0,6.2832);ctx.fill();}
-    ctx.fillStyle='rgba(229,190,255,.65)';ctx.beginPath();ctx.arc(ex,ey,7+4*pulse,0,6.2832);ctx.fill();
-    ctx.restore();
+    ctx.save();var x=plant.x+22,y=plant.y-46,ex=z.x,ey=cellCY(z.row)-46,dx=ex-x,dy=ey-y;
+    var gradient=ctx.createLinearGradient(x,y,ex,ey);gradient.addColorStop(0,'rgba(191,122,244,.72)');gradient.addColorStop(.55,'rgba(116,211,238,.82)');gradient.addColorStop(1,'rgba(237,162,226,.7)');
+    ctx.strokeStyle='rgba(141,112,201,.16)';ctx.lineWidth=14;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(ex,ey);ctx.stroke();
+    ctx.setLineDash([30,28]);ctx.lineDashOffset=-((S.t*90)%58);ctx.strokeStyle=gradient;ctx.lineWidth=9;ctx.stroke();
+    ctx.strokeStyle='rgba(231,244,255,.72)';ctx.lineWidth=2.5;ctx.stroke();ctx.setLineDash([]);
+    for(var band=0;band<5;band++){var t=(S.t*.65+band/5+plant.seed*.02)%1;ctx.strokeStyle='rgba(190,226,247,.45)';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x+dx*t,y+dy*t,3,8,0,0,6.2832);ctx.stroke();}
+    ctx.fillStyle='rgba(218,192,245,.55)';ctx.beginPath();ctx.arc(ex,ey,8,0,6.2832);ctx.fill();ctx.restore();
   });ctx.restore();
   drawFx(ctx);
   drawOrbs(ctx);
@@ -1823,7 +1814,7 @@ function render(){
   }
 
   drawUI(ctx);
-  if(MODE.endless){ctx.save();ctx.fillStyle='#fff8db';ctx.font='bold 18px sans-serif';ctx.textAlign='right';ctx.fillText('无尽 · 第 '+MODE.wave+' 波',1230,110);if(S.t<MODE.rewardUntil){ctx.textAlign='center';ctx.fillStyle='#fff6b5';ctx.fillText('阶段奖励 +100 阳光',640,135);}ctx.restore();}
+  if(MODE.endless&&S.t<MODE.rewardUntil){ctx.save();ctx.textAlign='center';ctx.fillStyle='#fff6b5';ctx.font='bold 18px sans-serif';ctx.fillText('阶段奖励 +100 阳光',640,135);ctx.restore();}
   drawBattleTools(ctx);
   drawWordGame(ctx);
 
@@ -2258,11 +2249,18 @@ function drawZombieWalk(c,z,h){
 
 /* ---------- 僵尸：贴图 ---------- */
 function drawSpecialZombie(c,z,h){
- if(z.type!=='shieldboss'&&z.type!=='summoner'&&z.type!=='rageking')return false;
- var im=spriteOf(z.type);if(!im||!zombieWalkSheet.complete||!zombieWalkSheet.naturalWidth)return false;
- var frame=z.eating?1:Math.floor((z.walk%(Math.PI*2))/(Math.PI*2)*6)%6,bounds=[0,370,720,1090,1455,1810,2172],left=bounds[frame],fw=bounds[frame+1]-left;
- var legW=h*360/490; c.drawImage(zombieWalkSheet,left,110+490*.62,fw,490*.38,-legW/2,-h*.38,legW,h*.38);
- var w=Math.min(h*1.35,h*im.naturalWidth/im.naturalHeight);c.drawImage(im,0,0,im.naturalWidth,im.naturalHeight*.72,-w/2,-h,w,h*.72);return true;
+ if(z.type!=='shiwang'&&z.type!=='shieldboss'&&z.type!=='summoner'&&z.type!=='rageking')return false;
+ var im=spriteOf(z.type==='shiwang'?'rageking':z.type);if(!im)return false;
+ var w=Math.min(h*1.35,h*im.naturalWidth/im.naturalHeight),cut=.69,bodyH=h*cut;
+ var half=im.naturalWidth/2,footSrc=im.naturalHeight*(1-cut),footH=h*(1-cut),footY=-h+bodyH;
+ // 双脚使用同一角色的原始素材，交替小幅摆动；身体覆盖接缝。
+ for(var side=0;side<2;side++){
+   var footX=-w/2+side*w/2,pivot=footX+w/4,angle=z.eating?0:Math.sin(z.walk)*(side?-.045:.045);
+   c.save();c.translate(pivot,footY);c.rotate(angle);
+   c.drawImage(im,side*half,im.naturalHeight*cut,half,footSrc,-w/4,0,w/2,footH);c.restore();
+ }
+ c.drawImage(im,0,0,im.naturalWidth,im.naturalHeight*cut,-w/2,-h,w,bodyH+2);
+ return true;
 }
 function drawZombie(c, z, t){
   var baseY = cellCY(z.row) + 34;
@@ -2371,8 +2369,8 @@ var C_BAR_B  = '#4f3923';
 var C_SUNBOX = '#6d4a29';
 
 /* 卡片尺寸对齐 PvZ 的种子槽：图标区 + 名字 + 价格 */
-CARD_Y = 6; CARD_H = 96; CARD_W = 42; CARD_GAP = 5;
-SHOVEL_Y = 8;
+CARD_Y = 6; CARD_H = 96; CARD_W = 52; CARD_GAP = 5;
+SHOVEL_X = 900; SHOVEL_Y = 8;
 
 function drawSunIcon(c, x, y, r){
   var g = c.createRadialGradient(x - r*0.25, y - r*0.25, r*0.15, x, y, r);
@@ -2503,7 +2501,7 @@ function drawUI(c){
   c.restore();
 
   /* 波次进度槽 */
-  var bx = 848, bw = 372, by = 48, bh = 22;
+  var bx = 970, bw = 250, by = 48, bh = 22;
   c.save();
   c.fillStyle = 'rgba(74,52,30,.5)';
   rr(c, bx-4, by-4, bw+8, bh+8, 13); c.fill();
